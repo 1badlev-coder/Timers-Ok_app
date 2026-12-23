@@ -15,6 +15,8 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true
         web.webChromeClient = WebChromeClient()
         web.addJavascriptInterface(object {
+            @JavascriptInterface fun version(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+            @JavascriptInterface fun update(url: String) = install(url)
             @JavascriptInterface fun sync(json: String) = Alarm.sync(applicationContext, json)
             @JavascriptInterface fun volume(v: Int) = getSharedPreferences("timers", MODE_PRIVATE).edit().putInt("volume", v).apply()
             @JavascriptInterface fun pickSound() = startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("audio/*"), 2)
@@ -40,5 +42,28 @@ class MainActivity : Activity() {
         if (code != 2 || result != RESULT_OK) return
         contentResolver.openInputStream(uri)?.use { i -> openFileOutput("sound", MODE_PRIVATE).use { o -> i.copyTo(o) } }
         android.widget.Toast.makeText(this, "Звук выбран", android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    private fun install(url: String) {
+        Thread {
+            try {
+                val pi = packageManager.packageInstaller
+                val id = pi.createSession(android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+                pi.openSession(id).use { s ->
+                    java.net.URL(url).openStream().use { input -> s.openWrite("app", 0, -1).use { o -> input.copyTo(o); s.fsync(o) } }
+                    val back = android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    s.commit(android.app.PendingIntent.getActivity(this, 1, back, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE).intentSender)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { android.widget.Toast.makeText(this, "Не удалось обновить", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -99) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION)
+            intent.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)?.let { startActivity(it) }
     }
 }
