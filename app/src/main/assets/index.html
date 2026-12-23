@@ -1,0 +1,84 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Timers-Ok</title><link rel="icon" href="favicon.png">
+<style>body{font:16px system-ui;max-width:640px;margin:auto;padding:12px;background:#eef2f3;color:#123}button{font:inherit;padding:8px 10px;margin:2px}.r{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px;margin:8px 0;border-radius:6px;background:#fff}.r span{overflow-wrap:anywhere;min-width:90px}.r .n{font-weight:600}.br{flex-basis:100%}</style>
+<h1>Timers-Ok <img src="logo.png" alt="" style="height:64px;vertical-align:middle"></h1><small>Версия 6.0</small><div id="dot" style="position:fixed;top:10px;right:10px;width:14px;height:14px;border-radius:50%;background:red"></div><h2 id="title"></h2><button id="add">+ Добавить таймер</button><button id="fb">📁 Папки</button><select id="sort"><option value="created">По дате создания</option><option value="start">По началу работы</option><option value="end">По концу работы</option><option value="name">По алфавиту</option></select><button id="gear">⚙ Настройки</button>
+<dialog id="nd"><button onclick="nd.close()" style="float:right">✕</button><p>Заметки<p><textarea id="note" rows="8" cols="28"></textarea></dialog><dialog id="fd"></dialog><dialog id="sd"><p>Громкость <input id="vol" type="range" min="0" max="100"><p id="web">Звук: <input id="snd" type="file" accept=".mp3,.wav,.ogg,.m4a"><br><br>Файл APK: <input id="apk" type="file" accept=".apk"><br><a href="index.php?get=apk"><button>Скачать APK</button></a><p><a href="index.php?out=1"><button>Выйти</button></a><p id="nat">Адрес сайта или IP: <input id="url"><br>ПИН сайта: <input id="pin" type="password"><br><button id="pick">Выбрать файл звука</button><p><button id="sv">Сохранить параметры</button> <button onclick="sd.close()">Закрыть</button></dialog><div id="list"></div>
+<dialog id="dlg"><p><label><input type="radio" name="m" id="md"> Длительность (чч:мм:сс)</label><p><label><input type="radio" name="m" id="ma"> Сработать в указанное время (чч:мм)</label><p><input id="val" size="12" inputmode="numeric"><p><label><input type="checkbox" id="du"> Добавить дату</label> <input type="date" id="dv" hidden><p> <button id="ok">OK</button> <button onclick="dlg.close()">Отмена</button></dialog>
+<script>
+const $=id=>document.getElementById(id), now=()=>Date.now();
+let a=[];try{a=JSON.parse(localStorage.timers||'[]')}catch(e){}
+const native=window.Android; let ac;
+let vol=+(localStorage.vol??80);
+function beep(n){if(native)return;if(n>1){const p=new Audio('index.php?get=sound&'+now());p.volume=vol/100;p.play().then(()=>setTimeout(()=>p.pause(),15000)).catch(()=>tone(n))}else tone(n)}
+function tone(n){try{ac=ac||new AudioContext();ac.resume();for(let i=0;i<n;i++){const o=ac.createOscillator();const g=ac.createGain();g.gain.value=vol/100;o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+i*.5);o.stop(ac.currentTime+i*.5+.3)}}catch(e){}}
+function save(){localStorage.timers=JSON.stringify(a);if(native)native.sync(JSON.stringify(a))}
+const fmt=s=>[s/3600,s/60%60,s%60].map(x=>String(Math.floor(x)).padStart(2,'0')).join(':');
+function askName(t){const v=prompt('Название',t.name);if(v&&v.trim()){t.name=v.trim();return true}}
+function target(at,date){const d=date?new Date(date+'T00:00'):new Date();d.setHours(0,0,at,0);if(!date&&d<=now())d.setDate(d.getDate()+1);return d.getTime()}
+const mask=(v,n)=>(v.replace(/(^|:)(\d):$/,'$10$2:').replace(/\D/g,'').slice(0,n).match(/\d{1,2}/g)||[]).join(':');
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+function askTime(t,ok){const dlg=$('dlg'),md=$('md'),ma=$('ma'),du=$('du'),dv=$('dv'),val=$('val'),clock=()=>new Date().toTimeString().slice(0,5);
+ma.checked=t.at>=0;md.checked=!ma.checked;du.checked=!!t.date;dv.value=t.date||today();dv.hidden=!du.checked;val.value=ma.checked?clock():fmt(t.dur);
+md.onchange=ma.onchange=()=>{if(md.checked){du.checked=false;dv.hidden=true}val.value=ma.checked?clock():fmt(t.dur)};
+du.onchange=()=>{dv.hidden=!du.checked;if(du.checked&&!ma.checked){ma.checked=true;val.value=clock()}};
+val.oninput=()=>val.value=mask(val.value,ma.checked?4:6);
+dlg.showModal();
+$('ok').onclick=()=>{const p=val.value.trim().split(':').map(Number),at=ma.checked,s=p[0]*3600+(p[1]||0)*60+(p[2]||0),date=at&&du.checked?dv.value:'';
+if(!val.value||!p.every(x=>Number.isInteger(x)&&x>=0)||(at?p.length<2||p[0]>23||p[1]>59:!(s>0))||(at&&du.checked&&!date))return alert('Проверьте время и дату');
+if(date&&target(s,date)<=now())return alert('Эти дата и время уже прошли');
+if(at)t.at=s;else{t.at=-1;t.dur=s}t.date=date;t.end=0;t.done=false;dlg.close();ok()}}
+let dirs=[];try{dirs=JSON.parse(localStorage.folders||'[]')}catch(e){}
+let cur='';const saveDirs=()=>{localStorage.folders=JSON.stringify(dirs);localStorage.du=Date.now()+off};
+const keys={created:(x,y)=>x.id0-y.id0,name:(x,y)=>x.name.localeCompare(y.name,'ru'),start:(x,y)=>(x.end?x.end-x.dur*1000:9e15)-(y.end?y.end-y.dur*1000:9e15),end:(x,y)=>(x.end||9e15)-(y.end||9e15)};
+function folders(){const d=$('fd');d.textContent='';const add=(x,f)=>{const b=d.appendChild(document.createElement('button'));b.textContent=x;b.onclick=f;return b};const br=()=>d.appendChild(document.createElement('br'));
+for(const n of ['',...dirs]){add('📁 '+(n||'Корневая'),()=>{cur=n;d.close();render()});if(n)add('Удалить',()=>{if(!confirm('Удалить папку «'+n+'» и её таймеры?'))return;dirs=dirs.filter(x=>x!==n);a.filter(t=>t.f===n).forEach(drop);if(cur===n)cur='';saveDirs();save();render();folders()});br()}
+add('+ Добавить папку',()=>{const n=(prompt('Название папки')||'').trim();if(n&&!dirs.includes(n)){dirs.push(n);saveDirs();folders()}});add('Закрыть',()=>d.close());if(!d.open)d.showModal()}
+function render(){$('list').textContent='';$('title').textContent='📁 '+(cur||'Корневая папка');a.forEach((t,i)=>t.id0=t.id0||t.created||i+1);
+for(const t of a.filter(t=>(t.f||'')===cur).sort(keys[$('sort').value])){const r=document.createElement('div');r.className='r';
+const span=()=>r.appendChild(document.createElement('span'));
+const btn=(x,f)=>{const b=r.appendChild(document.createElement('button'));b.textContent=x;b.onclick=()=>{ac=ac||new AudioContext();ac.resume();f();save();render()};return b};
+const n=span();n.className='n';n.textContent=t.name;btn('✎',()=>askName(t));r.appendChild(document.createElement('i')).className='br';const time=span();btn('✎',()=>askTime(t,()=>{save();render()}));
+const go=btn(t.end?'■':'▶',()=>{if(t.end)t.end=0;else{if(t.date&&target(t.at,t.date)<=now())return alert('Дата уже прошла, измените её');if(t.at>=0){t.end=target(t.at,t.date);t.dur=Math.max(1,(t.end-now())/1000)}else t.end=now()+t.dur*1000}t.done=false});
+go.style.color=t.end?'red':'green';
+const nb=r.appendChild(document.createElement('button'));nb.textContent=t.note?'📝•':'📝';nb.onclick=()=>{$('note').value=t.note||'';$('nd').onclose=()=>{t.note=$('note').value;save();render()};$('nd').showModal()};
+btn('🗑',()=>{if(confirm('Удалить таймер?'))drop(t)});
+const l=r.appendChild(document.createElement('label')),cb=l.appendChild(document.createElement('input'));cb.type='checkbox';cb.checked=!!t.sync;l.append(' 🔄');l.title='Синхронизировать';t.ee=r.appendChild(document.createElement('span'));cb.onchange=()=>{if(!cb.checked)t.was=true;t.sync=cb.checked;save();tick()};t.r=r;t.time=time;$('list').append(r)}draw()}
+function draw(){for(const t of a){if(!t.time||!t.time.isConnected)continue;const left=t.end?Math.max(0,t.end-now()):t.at>=0?target(t.at,t.date)-now():t.dur*1000,p=t.end?100*(1-left/(t.dur*1000)):0;t.time.textContent=fmt(Math.ceil(Math.max(0,left)/1000));const e=t.end||(t.at>=0?target(t.at,t.date):0),d=new Date(e);
+t.ee.textContent=e?'⏰ '+(d.toDateString()===new Date().toDateString()?'':d.toLocaleDateString('ru-RU')+' ')+d.toTimeString().slice(0,5):'';t.r.style.background=`linear-gradient(90deg,${t.done?'#f4a3a3':'#a8e0b0'} ${p}%,#fff ${p}%)`}}
+function check(n){let c=false,f=false;for(const t of a)if(t.end&&!t.done&&t.end<=now()){t.done=c=true;f=true}if(c){save();render()}if(f)beep(n)}
+$('add').onclick=()=>{ac=ac||new AudioContext();const t={id:now()%1e9,name:'Таймер',dur:300,end:0,f:cur,id0:now()};if(askName(t))askTime(t,()=>{a.push(t);save();render()})};
+const clean=()=>a.map(({r,time,ee,...t})=>t);
+let off=+(localStorage.off||0),dead=JSON.parse(localStorage.dead||'{}'),busy=false;
+const sig=t=>JSON.stringify([t.name,t.dur,t.at,t.end,t.f,t.note,!!t.sync,...(t.date?[t.date]:[])]);
+function drop(t){if(!native||t.sync||t.was)dead[t.id]=Date.now()+off;localStorage.dead=JSON.stringify(dead);a=a.filter(x=>x!==t)}
+function dot(c,m){$('dot').style.background=c;$('dot').title=m}
+function resolve(items){for(const w of items){const t=a.find(x=>String(x.id)===w.id);if(!t||w.del||!t.base||(native&&!t.sync)||(t.upd===t.base&&w.upd<=t.base))continue;
+const end=w.end?w.end-off:0;if(t.name===w.name&&t.dur===w.dur&&(t.note||'')===w.note&&(t.f||'')===w.f&&(t.date||'')===(w.date||'')&&(t.at??-1)===w.at&&Math.abs((t.end||0)-end)<3000)continue;
+if(confirm('Таймер «'+t.name+'» изменён, пока не было связи.\nОК: обновить (взять более новый вариант).\nОтмена: сохранить вариант этого устройства под другим именем.'))continue;
+const n=prompt('Новое название',t.name+' (копия)');if(!n)continue;const {r,time,ee,base,sig,...copy}=t;a.push({...copy,id:Date.now(),name:n,sync:false});t.upd=0}}
+async function tick(){let base=native?(localStorage.url||'').trim():'';if(native&&!base){dot('red','Адрес сайта не задан');return}if(busy)return;busy=true;if($('dot').style.background!=='green')dot('gold','Подключение');
+if(native){if(!/^https?:/.test(base))base=(/^\d+\./.test(base)?'http://':'https://')+base;base=base.replace(/\/(index\.php)?$/,'')+'/'}
+const post=body=>fetch(base+'api.php',{method:'POST',headers:native?{'X-Pin':localStorage.pin||''}:{'X-Timers':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined});
+try{save();if(localStorage.lost){const q=await post({items:[]});if(!q.ok)throw 0;const p=await q.json();off=Math.round(p.now-Date.now());resolve(p.items);delete localStorage.lost;save();render()}
+const items=a.filter(t=>!native||t.sync||t.was).map(t=>({id:String(t.id),name:t.name,dur:t.dur,at:t.at??-1,end:t.end?Math.round(t.end+off):0,f:t.f||'',note:t.note||'',date:t.date||'',sync:!!t.sync,c:t.created||t.id0||Date.now(),upd:t.upd}));
+for(const id in dead)items.push({id,del:true,upd:dead[id]});
+const t0=Date.now(),res=await post({items,dirs,du:+(localStorage.du||0)});
+if(res.status===403&&!native)location.href='index.php';if(!res.ok)throw 0;const j=await res.json();off=Math.round(j.now-(t0+Date.now())/2);localStorage.off=off;
+let ch=false;for(const t of a)delete t.was;
+for(const w of j.items){let t=a.find(x=>String(x.id)===w.id);if((t&&t.upd>=w.upd)||(dead[w.id]>=w.upd))continue;
+if(w.del||(native&&!w.sync)){if(t&&(w.del||t.sync)){a=a.filter(x=>x!==t);ch=true}continue}
+if(!t){t={id:w.id};a.push(t)}const end=w.end?w.end-off:0;
+Object.assign(t,{name:w.name,dur:w.dur,at:w.at,end,f:w.f,note:w.note,date:w.date||'',sync:w.sync,created:w.c,id0:w.c,upd:w.upd,done:!!end&&end<Date.now()-60000});t.sig=sig(t);ch=true;
+if(w.f&&!dirs.includes(w.f)){dirs.push(w.f);localStorage.folders=JSON.stringify(dirs)}}
+if(!native&&j.du>+(localStorage.du||0)){dirs=j.dirs;localStorage.folders=JSON.stringify(dirs);localStorage.du=j.du;ch=true}
+for(const w of j.items){const t=a.find(x=>String(x.id)===w.id);if(t&&t.upd===w.upd)t.base=w.upd}
+dot('green','Связь есть');save();if(ch)render()}catch(e){localStorage.lost='1';dot('red','Нет связи, таймеры работают локально')}busy=false}
+save=()=>{for(const t of a){const g=sig(t);if(t.sig!==g){t.sig=g;t.upd=Date.now()+off}}const s=JSON.stringify(clean());localStorage.timers=s;if(native)native.sync(s)};
+$('fb').onclick=folders;$('sort').value=localStorage.sort||'created';$('sort').onchange=()=>{localStorage.sort=$('sort').value;render()};
+$('gear').onclick=()=>$('sd').showModal();$('web').hidden=!!native;$('nat').hidden=!native;$('vol').value=vol;if(native)native.volume(vol);
+$('vol').onchange=()=>{vol=+$('vol').value;localStorage.vol=vol;if(native)native.volume(vol)};$('pick').onclick=()=>native.pickSound();
+for(const k of ['snd','apk'])$(k).onchange=async()=>{const d=new FormData();d.append(k,$(k).files[0]);let m='Ошибка загрузки';try{const r=await fetch('index.php',{method:'POST',headers:{'X-Timers':'1'},body:d});m=await r.text()}catch(e){}alert(m)};
+document.querySelector('a[href$="out=1"]').hidden=!!native;
+for(const k of ['url','pin'])$(k).value=localStorage[k]||'';
+$('sv').onclick=()=>{for(const k of ['url','pin'])localStorage[k]=$(k).value.trim();vol=+$('vol').value;localStorage.vol=vol;if(native)native.volume(vol);$('sd').close();alert('Параметры сохранены');tick()};
+render();check(1);save();tick();setInterval(tick,4000);setInterval(()=>{check(6);draw()},250);
+</script></html>
