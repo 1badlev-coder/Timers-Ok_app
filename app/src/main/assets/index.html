@@ -99,3 +99,12 @@ if(j&&j.admin&&!nat){el(d,'p','Загрузить новый файл. Верс�
 f.onchange=async()=>{const x=new FormData();x.append('file',f.files[0]);const res=await fetch('ver.php?type='+t+'&v='+encodeURIComponent(v.value.trim()),{method:'POST',headers:{'X-Timers':'1'},body:x});if(res.ok){show(await res.json())}else alert('Не загружено: укажите версию вида 6.5.0')}}}}
 load().then(j=>{show(j);const i=j&&j.android;if(cur&&i&&newer(i.v,cur)&&confirm('Доступна версия '+i.v+'. Обновить приложение?'))br.update(root()+'ver.php?get=android')});
 document.getElementById('gear').addEventListener('click',()=>load().then(show))})();</script>
+<script>(()=>{const $=id=>document.getElementById(id),p=$('nat'),sv=$('sv'),sec=document.createElement('fieldset');
+sec.innerHTML='<legend>Аккаунт</legend>';p.before(sec);
+const form=document.createElement('div');for(const n of [...p.childNodes]){if(n.id==='pick')break;form.append(n)}
+const enter=document.createElement('button'),me=document.createElement('div');enter.textContent='Войти';form.append(document.createElement('br'),enter);sec.append(form,me);
+const ask=async()=>{let u=(localStorage.url||'').replace(/\/+$/,'');if(!u.includes('://'))u='https://'+u;try{return (await(await fetch(u+'/ver.php',{cache:'no-store',headers:{'X-Login':encodeURIComponent(localStorage.login||''),'X-Pass':encodeURIComponent(localStorage.pass||'')}})).json()).nick||''}catch(e){return ''}};
+function show(){const n=localStorage.nick;form.hidden=!!n;me.hidden=!n;me.textContent='';if(!n)return;me.append('Ник: '+n+' ');const q=me.appendChild(document.createElement('button'));q.textContent='Выйти из аккаунта';
+q.onclick=()=>{if(!confirm('Выйти? Синхронизированные таймеры будут убраны с этого устройства.'))return;a=a.filter(t=>!t.sync);dead={};localStorage.dead='{}';for(const k of ['login','pass','nick'])localStorage.removeItem(k);$('login').value=$('pass').value='';save();location.reload()}}
+enter.onclick=async()=>{sv.click();const n=await ask();if(n){localStorage.nick=n;$('gear').click();show()}else{localStorage.removeItem('pass');alert('Не удалось войти')}};
+show();if(!localStorage.nick&&localStorage.login)ask().then(n=>{if(n){localStorage.nick=n;show()}})})();</script>
