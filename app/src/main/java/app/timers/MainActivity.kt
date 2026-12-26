@@ -13,7 +13,24 @@ class MainActivity : Activity() {
         val web = WebView(this)
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            private fun ask(message: String?, result: android.webkit.JsResult, cancel: Boolean): Boolean {
+                val d = android.app.AlertDialog.Builder(this@MainActivity).setMessage(message).setPositiveButton("OK") { _, _ -> result.confirm() }.setOnCancelListener { result.cancel() }
+                if (cancel) d.setNegativeButton("Отмена") { _, _ -> result.cancel() }
+                d.show()
+                return true
+            }
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult) = ask(message, result, true)
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult) = ask(message, result, false)
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult): Boolean {
+                val input = android.widget.EditText(this@MainActivity).apply { setText(defaultValue) }
+                android.app.AlertDialog.Builder(this@MainActivity).setMessage(message).setView(input)
+                    .setPositiveButton("OK") { _, _ -> result.confirm(input.text.toString()) }
+                    .setNegativeButton("Отмена") { _, _ -> result.cancel() }
+                    .setOnCancelListener { result.cancel() }.show()
+                return true
+            }
+        }
         web.addJavascriptInterface(object {
             @JavascriptInterface fun version(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
             @JavascriptInterface fun update(url: String) = install(url)
